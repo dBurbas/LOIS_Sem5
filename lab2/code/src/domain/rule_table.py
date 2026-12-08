@@ -22,7 +22,9 @@ class RuleTable:
     строка i отвечает элементу посылки, столбец j — элементу следствия.
     """
 
-    def __init__(self, x_elements: list[str], y_elements: list[str], degrees: list[list[int]]):
+    def __init__(
+        self, x_elements: list[str], y_elements: list[str], degrees: list[list[int]]
+    ):
         self._x_elements = list(x_elements)
         self._y_elements = list(y_elements)
         self._degrees = [list(row) for row in degrees]
@@ -44,7 +46,7 @@ class RuleTable:
         return self._degrees[self._x_index[x_element]][self._y_index[y_element]]
 
     def composition(self, premise: FuzzySet) -> FuzzySet:
-        """Прямая композиция A∘R по варианту 3: (A∘R)(y_j) = max_i max(0, a_i + r_ij − 1).
+        """Прямая композиция A∘R: (A∘R)(y_j) = max_i max(0, a_i + r_ij − 1).
 
         Используется для контроля найденных решений обратного вывода:
         подстановка варианта посылки обязана дать заданное следствие.
@@ -55,32 +57,38 @@ class RuleTable:
             j = self._y_index[y_element]
             best = 0
             for x_element in self._x_elements:
-                term = premise.get_membership(x_element) + self._degrees[self._x_index[x_element]][j] - SCALE
-                if term > best:
-                    best = term
+                term = (
+                    premise.get_membership(x_element)
+                    + self._degrees[self._x_index[x_element]][j]
+                    - SCALE
+                )
+                best = max(best, term)
             result.add((y_element, best))
         return result
 
     def format_matrix(self) -> str:
         """Текстовое представление матрицы для вывода в консоль.
 
-        Столбцы подписаны элементами второго домена, строки — элементами
-        первого; ширина колонок выравнивается по самому длинному значению.
+        Столбцы подписаны элементами первого домена, строки — элементами
+        второго; ширина колонок выравнивается по самому длинному значению.
         """
         cells = [
-            [format_degree(self.degree(x, y)) for y in self._y_elements]
-            for x in self._x_elements
+            [format_degree(self.degree(x, y)) for x in self._x_elements]
+            for y in self._y_elements
         ]
         column_widths = [
-            max([len(y)] + [len(row[j]) for row in cells])
-            for j, y in enumerate(self._y_elements)
+            max([len(x)] + [len(row[j]) for row in cells])
+            for j, x in enumerate(self._x_elements)
         ]
-        x_width = max(len(x) for x in self._x_elements)
-        lines = [" " * (x_width + 2) + "  ".join(
-            y.rjust(w) for y, w in zip(self._y_elements, column_widths)
-        )]
-        for x, row in zip(self._x_elements, cells):
-            lines.append(x.rjust(x_width) + "  " + "  ".join(
-                value.rjust(w) for value, w in zip(row, column_widths)
-            ))
+        y_width = max(len(y) for y in self._y_elements)
+        lines = [
+            " " * (y_width + 2)
+            + "  ".join(x.rjust(w) for x, w in zip(self._x_elements, column_widths))
+        ]
+        for y, row in zip(self._y_elements, cells):
+            lines.append(
+                y.rjust(y_width)
+                + "  "
+                + "  ".join(value.rjust(w) for value, w in zip(row, column_widths))
+            )
         return "\n".join(lines)

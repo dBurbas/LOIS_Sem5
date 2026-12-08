@@ -49,13 +49,11 @@ def _degree_to_scaled(text: str) -> int:
 
 
 class Parser:
-    """Разбор файла базы знаний по грамматике ЛР2.
+    """Разбор файла базы знаний
 
     Файл состоит из блоков непустых строк, разделенных пустыми строками:
     первый блок — имя предиката посылки, дальше две таблицы (следствие и
-    правило) в любом порядке. Таблица — строка элементов домена и строки
-    степеней: у следствия ровно одна строка степеней, у правила — по одной
-    на каждый элемент первого домена.
+    правило) в любом порядке.
     """
 
     @staticmethod
@@ -118,7 +116,9 @@ class Parser:
         return line
 
     @staticmethod
-    def _read_table(block: list[tuple[int, str]]) -> tuple[int, list[str], list[list[int]]]:
+    def _read_table(
+        block: list[tuple[int, str]],
+    ) -> tuple[int, list[str], list[list[int]]]:
         """Разбирает блок-таблицу: строка элементов и строки степеней.
 
         Возвращает (номер строки элементов, элементы, строки степеней);
@@ -158,50 +158,54 @@ class Parser:
 
     @staticmethod
     def _fits_consequent(table: tuple[int, list[str], list[list[int]]]) -> bool:
-        """Таблица годится в следствие: одна строка степеней по числу элементов."""
         _, elements, rows = table
         return len(rows) == 1 and len(rows[0]) == len(elements)
 
     @staticmethod
-    def _fits_rule(table: tuple[int, list[str], list[list[int]]]) -> bool:
-        """Таблица годится в правило: строка степеней для каждого элемента."""
+    def _fits_rule(table: tuple[int, list[str], list[list[int]]], y_count: int) -> bool:
         _, elements, rows = table
-        return len(rows) == len(elements)
+        return len(rows) == y_count and all(len(row) == len(elements) for row in rows)
 
     @staticmethod
     def _assign_roles(
         tables: list[tuple[int, list[str], list[list[int]]]],
-    ) -> tuple[tuple[int, list[str], list[list[int]]], tuple[int, list[str], list[list[int]]]]:
+    ) -> tuple[
+        tuple[int, list[str], list[list[int]]], tuple[int, list[str], list[list[int]]]
+    ]:
         """Определяет, какая таблица следствие, а какая — правило.
 
-        Роль следствия требует ровно одну строку степеней длиной с элементы,
-        роль правила — строку степеней на каждый элемент. Если подходят оба
-        варианта (по одному элементу и одной строке степеней в каждой
-        таблице), следствием считается первая таблица файла; не подходит
-        ни один вариант — файл некорректен.
+        Роль следствия требует ровно одну строку степеней длиной с элементы
+        (элементы второго домена Y). Роль правила — по одной строке на каждый
+        элемент Y и по одному столбцу на каждый элемент первого домена X.
+        !!! Если подходят оба варианта (обе таблицы 1x1), следствием считается
+        первая таблица файла; не подходит ни один вариант — файл некорректен.
         """
         first, second = tables
-        first_as_consequent = (
-            Parser._fits_consequent(first) and Parser._fits_rule(second)
+        first_as_consequent = Parser._fits_consequent(first) and Parser._fits_rule(
+            second, len(first[1])
         )
-        second_as_consequent = (
-            Parser._fits_consequent(second) and Parser._fits_rule(first)
+        second_as_consequent = Parser._fits_consequent(second) and Parser._fits_rule(
+            first, len(second[1])
         )
         if first_as_consequent:
             return first, second
         if second_as_consequent:
             return second, first
-        if not (Parser._fits_consequent(first) or Parser._fits_consequent(second)):
+        if Parser._fits_consequent(first):
+            consequent, rule = first, second
+        elif Parser._fits_consequent(second):
+            consequent, rule = second, first
+        else:
             raise ParseError(
                 "в файле нет таблицы следствия: следствие содержит максимум один "
                 "уровень (одну строку степеней по числу элементов)",
                 first[0],
             )
         raise ParseError(
-            "не удалось определить роли таблиц: ожидались таблица следствия "
-            "(одна строка степеней по числу элементов) и таблица правила "
-            "(строка степеней для каждого элемента первого домена)",
-            first[0],
+            "таблица правила не согласована со следствием: ожидалось "
+            f"{len(consequent[1])} строк (по одной на каждый элемент следствия) "
+            f"по {len(rule[1])} степеней (по одной на каждый элемент первого домена)",
+            rule[0],
         )
 
     @staticmethod
@@ -212,42 +216,43 @@ class Parser:
     ) -> KnowledgeBase:
         """Проверяет согласованность таблиц и строит KnowledgeBase.
 
-        Длина каждой строки матрицы правила обязана совпадать с числом
-        элементов следствия. Затем элементы сортируются естественно (в
-        структурах будет y1 y2, даже если во входном файле было y2 y1),
-        степени и столбцы матрицы переставляются вместе с ними.
+        В файле строки матрицы правила отвечают элементам второго домена
+        (в порядке заголовка следствия), столбцы — элементам первого домена
+        (в порядке заголовка правила). Во внутренней структуре RuleTable
+        матрица транспонирована: строка i — элемент X, столбец j — элемент Y.
+        Элементы сортируются естественно (в структурах будет y1 y2, даже
+        если во входном файле было y2 y1), строки/столбцы и степени
+        переставляются вместе с ними.
         """
         _, consequent_elements, consequent_rows = consequent
         rule_line_no, rule_elements, rule_rows = rule
 
-        for row_index, row in enumerate(rule_rows, start=1):
-            if len(row) != len(consequent_elements):
-                raise ParseError(
-                    "таблицы несогласованы: "
-                    f"в строке {row_index} матрицы правила {len(row)} степеней, "
-                    f"а элементов второго домена — {len(consequent_elements)} "
-                    "(столбцы матрицы соответствуют элементам следствия)",
-                    rule_line_no,
-                )
+        if len(rule_rows) != len(consequent_elements) or any(
+            len(row) != len(rule_elements) for row in rule_rows
+        ):
+            raise ParseError(
+                "таблицы несогласованы: таблица правила должна содержать "
+                f"{len(consequent_elements)} строк (по одной на каждый элемент "
+                f"следствия) по {len(rule_elements)} степеней (по одной на каждый "
+                "элемент первого домена)",
+                rule_line_no,
+            )
 
-        column_order = sorted(
+        y_order = sorted(
             range(len(consequent_elements)),
-            key=lambda column: natural_key(consequent_elements[column]),
+            key=lambda y: natural_key(consequent_elements[y]),
         )
-        row_order = sorted(
+        x_order = sorted(
             range(len(rule_elements)),
-            key=lambda row: natural_key(rule_elements[row]),
+            key=lambda x: natural_key(rule_elements[x]),
         )
-        y_elements = [consequent_elements[column] for column in column_order]
-        x_elements = [rule_elements[row] for row in row_order]
-        matrix = [
-            [rule_rows[row][column] for column in column_order]
-            for row in row_order
-        ]
+        y_elements = [consequent_elements[y] for y in y_order]
+        x_elements = [rule_elements[x] for x in x_order]
+        matrix = [[rule_rows[y][x] for y in y_order] for x in x_order]
 
         consequent_set = FuzzySet()
-        for column in column_order:
-            consequent_set.add((consequent_elements[column], consequent_rows[0][column]))
+        for y in y_order:
+            consequent_set.add((consequent_elements[y], consequent_rows[0][y]))
 
         return KnowledgeBase(
             premise_name, RuleTable(x_elements, y_elements, matrix), consequent_set
