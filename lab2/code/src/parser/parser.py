@@ -5,14 +5,14 @@
 # Файл класса парсера: перевод файла базы знаний формата ЛР2 (заголовок с
 # именем предиката посылки, таблица следствия, таблица правила) во внутреннюю
 # структуру данных KnowledgeBase.
-# 08.12.2026
+# 03.12.2026
 # Источники:
 # Голенков, В. В. Логические основы интеллектуальных систем. Практикум /
 # В. В. Голенков [и др.]. – Минск : БГУИР, 2011.
 #
 # Python Software Foundation: re — Regular expression operations
 # [Электронный ресурс]. – Режим доступа:
-# https://docs.python.org/3/library/re.html. – Дата доступа: 08.12.2026.
+# https://docs.python.org/3/library/re.html. – Дата доступа: 03.12.2026.
 
 import re
 
@@ -43,7 +43,6 @@ def _degree_to_scaled(text: str) -> int:
 
 
 class Parser:
-
     @staticmethod
     def process_knowledge_base(filename: str) -> KnowledgeBase:
         """Главная функция: файл -> KnowledgeBase; при нарушении грамматики — ParseError."""
