@@ -5,11 +5,11 @@
 # фрагменты имени сравниваются как числа, поэтому 'y2' < 'y10': даже если
 # пользователь ввел 'y10 y2 y1', в структурах данные будут храниться и
 # выводиться в порядке y1, y2, y10.
-# 08.12.2026
+# 03.12.2026
 # Источники:
 # Python Software Foundation: re — Regular expression operations
 # [Электронный ресурс]. – Режим доступа:
-# https://docs.python.org/3/library/re.html. – Дата доступа: 08.12.2026.
+# https://docs.python.org/3/library/re.html. – Дата доступа: 03.12.2026.
 
 import re
 
