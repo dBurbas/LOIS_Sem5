@@ -9,22 +9,39 @@
 # Блюмин, С. Л. Нечёткая логика: алгебраические основы и приложения /
 # С. Л. Блюмин, И. А. Шуйкова, П. В. Сараев, И. В. Черпаков. –
 # Липецк : ЛЭГИ, 2002. – 111 с.
+from domain.fuzzy_set import SCALE
 
 
-def bounded_product_t_norm(value1: float, value2: float) -> float:
+def bounded_product_t_norm(value1: int, value2: int) -> int:
     """
     Функция расчета треугольной нормы(нечеткой конъюнкции)
-    граничного произведения для значений функции принадлежности.
+    граничного произведения для значений функции принадлежности
+    на целочисленном типе.
 
-    Формула расчета: T(x,y) = max(0.0, x + y - 1.0), где x и y — элементы
+    Формула расчета: ``T(x,y) = max(0.0, x + y - 1.0)`` (в коде ``max(0, x + y - SCALE)``), где x и y — элементы
     отрезка [0,1].
 
     :param value1: первый операнд треугольной нормы
-    :type value1: float
+    :type value1: int
     :param value2: второй операнд треугольной нормы
-    :type value2: float
-    :rtype: float
+    :type value2: int
+    :rtype: int
     """
-    value1 = round(value1, 12)
-    value2 = round(value2, 12)
-    return round(max(0.0, value1 + value2 - 1.0), 12)
+    return max(0, value1 + value2 - SCALE)
+
+
+def lukasevich_implication(value1: int, value2: int) -> int:
+    """
+    Функция расчета импликации Лукаcевича для значений
+    функции принадлежности на целочисленном типе.
+
+    Формула расчета: ``I(x,y) = min(1.0, 1.0 - x + y)`` (в коде ``min(SCALE, SCALE - x + y)``), где x и y — элементы
+    отрезка [0,1].
+
+    :param value1: анцедент импликации
+    :type value1: int
+    :param value2: консеквент импликации
+    :type value2: int
+    :rtype: int
+    """
+    return min(SCALE, SCALE - value1 + value2)
