@@ -15,9 +15,13 @@
 # Python Software Foundation: sys — Системные параметры и функции [Электронный ресурс]
 # Python 3 документация : The Python Standard Library. – Режим доступа:
 # https://docs.python.org/3/library/sys.html. – Дата доступа: 28.09.2026.
+import re
 import sys
 
 import questionary
+from domain.fuzzy_set import FuzzySet, format_degree
+from domain.knowledge_base import KnowledgeBase
+from parser.parser import Parser
 from questionary import Style
 from rich.align import Align
 from rich.console import Console
@@ -27,61 +31,25 @@ from rich.table import Table
 STOP_COMMANDS = {"q", "quit", "stop", "exit"}
 
 
-# def fuzzy_set_to_str(fuzzy_set: FuzzySet) -> str:
-#     return (
-#         "{"
-#         + ", ".join(
-#             f"<{elem},{round(membership, 3)}>"
-#             for elem, membership in fuzzy_set.membership_pairs
-#         )
-#         + "}"
-#     )
+def format_consequent(fs: FuzzySet) -> str:
+    """Возвращает табличное представление следствия.
 
+    Пример:
+          y1   y2
+        0.9  0.2
+    """
+    pairs = sorted(fs.membership_pairs, key=lambda p: p[0])
+    if not pairs:
+        return ""
 
-# def fact_to_str(fact: Fact, pred_var: str = "x") -> str:
-#     return str(f"{fact.pred_name}({pred_var}) = {fuzzy_set_to_str(fact.fuzzy_set)}")
+    elements = [el for el, _ in pairs]
+    degrees = [format_degree(d) for _, d in pairs]
 
+    widths = [max(len(el), len(d)) for el, d in zip(elements, degrees)]
 
-# def inferenced_fact_print(
-#     fact: Fact, rule: Rule, observation: Fact, var1: str = "x", var2: str = "y"
-# ) -> None:
-#     """Вывод в консоль выведенного нового факта на основе правила
-#     с отображением формулы вывода.
-
-#     :param fact: Новый выведенный факт
-#     :param rule: Правило на основе которого выведен факт
-#     :param var1: Переменная для антецедента
-#     :param var2: Переменная для консеквента"""
-#     print(
-#         f"{fact.pred_name}'({var2}) = sup({{{observation.pred_name}(x)/~\\({rule_to_str(rule, var1, var2)})|{var1}}}) = {fuzzy_set_to_str(fact.fuzzy_set)}\n"
-#     )
-
-
-# def rule_to_str(
-#     rule: Rule, antecedent_var: str = "x", consequent_var: str = "y"
-# ) -> str:
-#     return str(
-#         f"{rule.antecedent_name}({antecedent_var}) ~> {rule.consequent_name}({consequent_var})"
-#     )
-
-
-# def print_relation(rule: Rule, console: Console | None = None) -> None:
-#     """Вывод матрицы значений пар <элемент антецедента и элемент консеквента>."""
-#     console = console or Console()
-#     xs = sorted(rule.antecedent_elements)
-#     ys = sorted(rule.consequent_elements)
-
-#     table = Table(
-#         show_lines=True,
-#     )
-#     table.add_column(f"{rule_to_str(rule)}", style="bold cyan")
-#     for y in ys:
-#         table.add_column(y, justify="right")
-
-#     for x in xs:
-#         table.add_row(x, *(f"{rule.relation[(x, y)]:.2f}" for y in ys))
-
-#     console.print(table)
+    header = "  ".join(el.rjust(w) for el, w in zip(elements, widths))
+    row = "  ".join(d.rjust(w) for d, w in zip(degrees, widths))
+    return f"{header}\n{row}"
 
 
 def ask_continue() -> bool:
@@ -109,9 +77,8 @@ custom_style = Style(
 
 
 class App:
-    def __init__(self):
-        pass
-        # self.kb = kb
+    def __init__(self, kb):
+        self.kb: KnowledgeBase = kb
         # self.engine = FuzzyInferenceEngine(kb)
 
     def run(self) -> None:
@@ -121,9 +88,8 @@ class App:
             "1 - Загрузка нового файла базы знаний",
             "2 - Вывод таблицы следствия",
             "3 - Вывод таблицы правила",
-            "4 - Сохранение текущей базы знаний в файл",
-            "5 - Обратный нечеткий логический вывод",
-            "6 - Выход",
+            "4 - Обратный нечеткий логический вывод",
+            "5 - Выход",
         ]
 
         while True:
@@ -151,31 +117,24 @@ class App:
             if action.startswith("1"):
                 console.print("[green]Вы выбрали:[/green] Ввод имени нового файла")
                 new_file_name = questionary.text("Введите имя файла:").ask()
-                # self.kb = Parser.process_knowledge_base(new_file_name)
+                self.kb = Parser.process_knowledge_base(new_file_name)
                 # self.engine = FuzzyInferenceEngine(self.kb)
                 console.print("[green]Успешно[/green]")
 
             elif action.startswith("2"):
                 console.print("[green]Вы выбрали:[/green] Вывод таблицы следствия")
-                console.print("Заглушка таблицы следствия")
+                console.print(format_consequent(self.kb.consequent))
 
             elif action.startswith("3"):
                 console.print("[green]Вы выбрали:[/green] Вывод таблицы правила")
-                console.print("Заглушка таблицы правила")
+                console.print(self.kb.rule_table.format_matrix())
 
             elif action.startswith("4"):
-                console.print(
-                    "[green]Вы выбрали:[/green] Сохранение текущей базы знаний в файл"
-                )
-                new_file_name = questionary.text("Введите имя файла:").ask()
-                console.print("Заглушка")
-                # save_knowledge_base(self.kb, new_file_name)
-            elif action.startswith("5"):
                 console.print(
                     "[green]Вы выбрали:[/green] Обратный нечеткий логический вывод"
                 )
                 console.print("Заглушка обратного нечеткого логического вывода")
-            elif action.startswith("6"):
+            elif action.startswith("5"):
                 console.print(
                     "[bold yellow]Выход из программы. До свидания![/bold yellow]"
                 )
@@ -183,7 +142,7 @@ class App:
 
 
 if __name__ == "__main__":
-    app = App()
+    app = App(Parser.process_knowledge_base("source/example4.txt"))
     try:
         app.run()
     except KeyboardInterrupt:
