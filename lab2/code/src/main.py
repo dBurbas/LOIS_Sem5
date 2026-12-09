@@ -2,54 +2,86 @@
 # Выполнена студентами группы 421702 Бурбасом Дмитрием Юрьевичем и
 # Башурой Артемом Олеговичем
 #
-# Файл основного цикла программы для ручного тестирования фукнционала программы
-# с функциями вывода таблиц правила, следствия, а также обратного нечеткого логического
-# вывода.
+# Файл основного цикла программы для ручного тестирования функциональности
+# программы: загрузка базы знаний, вывод таблиц следствия и правила, а также
+# обратный нечеткий логический вывод.
 #
-# 02.11.2026
+# 04.12.2026
 # Источники:
 # Questionary: Questionary документация [Электронный ресурс]
 # Questionary : документация библиотеки. – Режим доступа:
-# https://questionary.readthedocs.io. – Дата доступа: 29.09.2026.
+# https://questionary.readthedocs.io. – Дата доступа: 01.11.2026.
 
 # Python Software Foundation: sys — Системные параметры и функции [Электронный ресурс]
 # Python 3 документация : The Python Standard Library. – Режим доступа:
-# https://docs.python.org/3/library/sys.html. – Дата доступа: 28.09.2026.
-import re
+# https://docs.python.org/3/library/sys.html. – Дата доступа: 01.11.2026.
 import sys
 
 import questionary
 from domain.fuzzy_set import FuzzySet, format_degree
 from domain.knowledge_base import KnowledgeBase
-from parser.parser import Parser
+from domain.natural_sort import natural_key
+from engine.engine import BackwardInferenceEngine
+from parser.parser import ParseError, Parser
 from questionary import Style
 from rich.align import Align
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 
 STOP_COMMANDS = {"q", "quit", "stop", "exit"}
+_T_NORM = "/~\\"
+_T_CONORM = "\\~/"
 
 
 def format_consequent(fs: FuzzySet) -> str:
-    """Возвращает табличное представление следствия.
+    """Возвращает табличное представление нечеткого множества.
 
     Пример:
           y1   y2
-        0.9  0.2
+         0.9  0.2
     """
-    pairs = sorted(fs.membership_pairs, key=lambda p: p[0])
+    pairs = sorted(fs.membership_pairs, key=lambda p: natural_key(p[0]))
     if not pairs:
         return ""
 
     elements = [el for el, _ in pairs]
     degrees = [format_degree(d) for _, d in pairs]
-
     widths = [max(len(el), len(d)) for el, d in zip(elements, degrees)]
 
     header = "  ".join(el.rjust(w) for el, w in zip(elements, widths))
     row = "  ".join(d.rjust(w) for d, w in zip(degrees, widths))
     return f"{header}\n{row}"
+
+
+def format_system(kb: KnowledgeBase) -> str:
+    """Возвращает текстовое представление системы уравнений ``A ∘ R = B``."""
+    rule = kb.rule_table
+    conseq = kb.consequent
+    name = kb.premise_name
+    lines = ["Система уравнений:"]
+    for y in rule.y_elements:
+        terms = f" {_T_CONORM} ".join(
+            f"({format_degree(rule.degree(x, y))} {_T_NORM} {name}({x}))"
+            for x in rule.x_elements
+        )
+        lines.append(f"{terms} = {format_degree(conseq.get_membership(y))}")
+    return "\n".join(lines)
+
+
+def format_blocks(kb: KnowledgeBase, greatest: dict[str, int], blocks) -> str:
+    """Возвращает компактную запись множества посылок (объединение блоков)."""
+    name = kb.premise_name
+    rendered = []
+    for block in blocks:
+        conditions = []
+        for x in kb.rule_table.x_elements:
+            bound = format_degree(greatest[x])
+            if x in block:
+                conditions.append(f"({name}({x})={bound})")
+            else:
+                conditions.append(f"(0 <= {name}({x}) <= {bound})")
+        rendered.append("(" + f" {_T_NORM} ".join(conditions) + ")")
+    return f" {_T_CONORM}\n".join(rendered)
 
 
 def ask_continue() -> bool:
@@ -77,9 +109,9 @@ custom_style = Style(
 
 
 class App:
-    def __init__(self, kb):
-        self.kb: KnowledgeBase = kb
-        # self.engine = FuzzyInferenceEngine(kb)
+    def __init__(self, kb: KnowledgeBase):
+        self.kb = kb
+        self.engine = BackwardInferenceEngine(kb)
 
     def run(self) -> None:
         """Отображает главное меню и обрабатывает выбор пользователя."""
@@ -117,9 +149,13 @@ class App:
             if action.startswith("1"):
                 console.print("[green]Вы выбрали:[/green] Ввод имени нового файла")
                 new_file_name = questionary.text("Введите имя файла:").ask()
-                self.kb = Parser.process_knowledge_base(new_file_name)
-                # self.engine = FuzzyInferenceEngine(self.kb)
-                console.print("[green]Успешно[/green]")
+                try:
+                    self.kb = Parser.process_knowledge_base(new_file_name)
+                except Exception as error:
+                    console.print(f"[red]Ошибка: {error}[/red]")
+                else:
+                    self.engine = BackwardInferenceEngine(self.kb)
+                    console.print("[green]Успешно[/green]")
 
             elif action.startswith("2"):
                 console.print("[green]Вы выбрали:[/green] Вывод таблицы следствия")
@@ -133,11 +169,27 @@ class App:
                 console.print(
                     "[green]Вы выбрали:[/green] Обратный нечеткий логический вывод"
                 )
-                console.print("Заглушка обратного нечеткого логического вывода")
+                console.print(format_system(self.kb))
+                result = self.engine.solve()
+                if result is None:
+                    console.print("[yellow]Система несовместна: решений нет[/yellow]")
+                else:
+                    greatest, covers, minimized = result
+                    console.print("Найденные решения (множество посылок):")
+                    console.print(format_blocks(self.kb, greatest, covers))
+                    console.print()
+                    console.print("Множество посылок после минимизации:")
+                    console.print(format_blocks(self.kb, greatest, minimized))
             elif action.startswith("5"):
                 console.print(
                     "[bold yellow]Выход из программы. До свидания![/bold yellow]"
                 )
+                sys.exit(0)
+
+            # Пауза перед возвратом в меню: иначе console.clear() в начале
+            # следующей итерации сотрёт только что выведенный результат.
+            if not ask_continue():
+                console.print("\n[yellow]Выход из программы.[/yellow]")
                 sys.exit(0)
 
 
